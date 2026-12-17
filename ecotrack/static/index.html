@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EcoTrack AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#12352f;--mute:#5d746e;--line:#d3dfdb;--brand:#0f5c4d;--hot:#c2410c}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1f1c;--card:#142d28;--ink:#e6f2ee;--mute:#9bb5ae;--line:#26453e;--brand:#2f9e85;--hot:#fb923c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif}
+h1,h2{font-family:'Bricolage Grotesque',system-ui;margin:0 0 12px}
+header{background:#0b3d33;color:#fff;padding:18px 5vw;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}header h1{margin:0}
+nav button{background:none;color:#fff;border:0;border-radius:99px}nav button.on{background:#fff;color:#0b3d33}
+main{padding:24px 5vw;max-width:1300px;margin:auto}section{background:var(--card);border-radius:14px;padding:20px;margin-bottom:18px;overflow-x:auto}
+button,input,select{font:inherit;padding:8px 13px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;margin:2px}
+button.go{background:var(--brand);color:#fff;border:0}
+.yard{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px}
+.tank{height:150px;border:3px solid var(--ink);border-top-width:9px;border-radius:4px 4px 20px 20px;display:flex;align-items:flex-end;overflow:hidden}
+.tank i{display:block;width:100%;background:var(--c)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.stats{display:flex;flex-wrap:wrap;gap:40px}.stats b{display:block;font:700 34px 'Bricolage Grotesque',system-ui}
+small{color:var(--mute)}.hot{color:var(--hot);font-weight:600}
+.bars{display:flex;gap:8px;height:130px;align-items:flex-end}.bars div{flex:1;text-align:center;font-size:12px}.bars i{display:block;background:var(--brand);border-radius:5px 5px 0 0}
+#toast{position:fixed;right:18px;bottom:18px;background:#0b3d33;color:#fff;padding:12px 18px;border-radius:10px}#toast:empty{display:none}
+</style>
+<header><h1>EcoTrack</h1><nav id="nav"></nav></header><main id="main">Loading…</main><div id="toast" role="status"></div>
+<script>
+let S,tab='Dashboard',answer='',label='';
+const $=i=>document.getElementById(i),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const colors={Organic:'#4d7c0f',Plastic:'#eab308',Paper:'#2563eb',Metal:'#64748b',Glass:'#0d9488','E-waste':'#7c3aed',General:'#57534e',Hazardous:'#dc2626'};
+const say=m=>{$('toast').textContent=m;setTimeout(()=>$('toast').textContent='',3500)};
+async function api(n,b){const r=await fetch('/api/'+n,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function load(){S=await api('state');draw()}
+async function act(n,b){try{await api(n,b);say('Saved');await load()}catch(e){say(e.message)}}
+const btn=(t,n,b)=>`<button onclick='act("${n}",${JSON.stringify(b)})'>${t}</button>`;
+const card=(h,x)=>`<section><h2>${h}</h2>${x}</section>`;
+const table=(h,r)=>r.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`:'<p>Nothing here yet. Add the first record above.</p>';
+const form=(n,f,t)=>`<form onsubmit="event.preventDefault();act('${n}',Object.fromEntries(new FormData(this)))">${f.split(' ').map(k=>k=='waste_type'?`<select name="${k}">${S.types.map(x=>`<option>${x}</option>`).join('')}</select>`:`<input name="${k}" required placeholder="${k.replace('_',' ')}" ${k=='pref_date'?'type="date"':''}>`).join('')}<button class="go">${t}</button></form>`;
+const yard=()=>`<div class="yard">${S.bins.map(b=>`<div><div class="tank" style="--c:${colors[b.waste_type]}"><i style="height:${b.fill_pct}%"></i></div><b>${esc(b.name)}</b> <span class="${b.fill_pct>=70?'hot':''}">${Math.round(b.fill_pct)}%</span><br><small>${esc(b.area)}, ${b.waste_type}<br>${b.days_left==null?'No trend yet':b.days_left?'Full in about '+b.days_left+' days':'Full now'}</small>${tab=='Bins'?`<br><input type="number" min="0" max="100" aria-label="New fill level" placeholder="fill %" style="width:100%" onchange="act('set_fill',{id:${b.id},fill_pct:this.value})">${btn('Empty','empty_bin',{id:b.id})}${btn('Delete','delete_bin',{id:b.id})}`:''}</div>`).join('')}</div>`;
+const views={
+Dashboard:()=>card('Bins right now',yard())+card('Totals',`<div class="stats"><span><b>${S.total} kg</b>collected</span><span><b>${S.rate}%</b>recovered</span><span><b>${S.requests.filter(r=>['Pending','Scheduled'].includes(r.status)).length}</b>open requests</span></div>`)+card('Suggested route',`<p>${S.route.stops.length?'Depot, '+S.route.stops.map(esc).join(', ')+', depot':'No bins need a visit.'}</p><small>${S.route.km} km straight-line estimate</small>`)+card('Next 7 days forecast (kg)',`<div class="bars">${S.forecast.map(f=>`<div>${f.kg}<i style="height:${90*f.kg/Math.max(...S.forecast.map(x=>x.kg),1)}px"></i>${f.day.slice(5)}</div>`).join('')}</div>`)+card('Unusual collections',S.anomalies.map(a=>`<p class="hot">${esc(a)}</p>`).join('')||'<p>Nothing unusual found.</p>'),
+Bins:()=>card('Add a bin',form('add_bin','name area waste_type capacity_kg fill_pct x y','Add bin')+'<small>x and y are the distance in km east and north of the depot.</small>')+card('Bins',yard()),
+Pickups:()=>card('New pickup request',form('add_request','name address area waste_type est_kg pref_date','Create request'))+card('Requests',table(['Who','Where','Type','Date','Status','Actions'],S.requests.map(r=>[esc(r.name),esc(r.address+', '+r.area),r.waste_type,r.pref_date,r.status,r.status=='Pending'?S.vehicles.filter(v=>v.status=='Available').map(v=>btn('Assign '+esc(v.name).replace(/&#39;/g,'’'),'schedule',{id:r.id,vehicle_id:v.id})).join('')+btn('Cancel','cancel',{id:r.id}):r.status=='Scheduled'?`<input type="number" step="any" placeholder="actual kg" id="kg${r.id}"><button onclick="act('collect',{id:${r.id},kg:$('kg${r.id}').value})">Mark collected</button>${btn('Cancel','cancel',{id:r.id})}`:'']))),
+Collections:()=>card('Record a collection',form('add_collection','area waste_type kg','Add record')+'<a href="/api/export" download="collections.csv">Export CSV</a>')+card('History',table(['Date','Area','Type','kg','Source',''],S.collections.slice(0,100).map(c=>[c.day,esc(c.area),c.waste_type,c.kg,c.source,btn('Delete','delete_collection',{id:c.id})]))),
+Vehicles:()=>card('Add a vehicle',form('add_vehicle','name plate driver','Add vehicle'))+card('Fleet',table(['Vehicle','Plate','Driver','Status',''],S.vehicles.map(v=>[esc(v.name),esc(v.plate),esc(v.driver),v.status,btn(v.status=='Maintenance'?'Return to service':'Send to maintenance','toggle_vehicle',{id:v.id})+btn('Delete','delete_vehicle',{id:v.id})]))),
+Assistant:()=>card('Ask about your operation',`<input id="q" placeholder="Which bins should we visit?" style="width:70%"><button class="go" onclick="ai('chat')">Ask</button><p>${esc(answer)}</p><small>${S.llm?'Claude is connected.':'Offline mode. Set ANTHROPIC_API_KEY for full answers and photo recognition.'}</small>`)+card('Sort my waste',`<input id="item" placeholder="e.g. old phone battery"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp"><button class="go" onclick="ai('classify')">Identify</button><p>${esc(label)}</p>`)};
+async function ai(n){let b={question:$('q').value};if(n=='classify'){b={item:$('item').value};const f=$('photo').files[0];if(f){const u=await new Promise(r=>{const x=new FileReader;x.onload=()=>r(x.result);x.readAsDataURL(f)});b.image=u.split(',')[1];b.media_type=f.type}}say('Thinking…');try{const r=await api(n,b);n=='chat'?answer=r.reply:label=r.reply;draw()}catch(e){say(e.message)}}
+function draw(){$('nav').innerHTML=Object.keys(views).map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');$('main').innerHTML=views[tab]()}
+load();
+</script></html>
